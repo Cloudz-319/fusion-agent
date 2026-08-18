@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Agent 协作流程可视化器</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0d1117;
+  color: #e6edf3;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  min-height: 100vh;
+}
+.container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+h1 { text-align: center; padding: 20px 0; color: #58a6ff; font-size: 24px; }
+.controls { display: flex; justify-content: center; gap: 15px; margin: 20px 0; }
+button {
+  background: #21262d;
+  color: #e6edf3;
+  border: 1px solid #30363d;
+  padding: 10px 20px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.2s;
+}
+button:hover { background: #30363d; border-color: #58a6ff; }
+button.active { background: #1f6feb; border-color: #58a6ff; }
+#flowSvg {
+  width: 100%;
+  height: 500px;
+  background: #161b22;
+  border-radius: 8px;
+  border: 1px solid #30363d;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 15px;
+  margin-top: 20px;
+}
+.stat-card {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 15px;
+  text-align: center;
+}
+.stat-value { font-size: 28px; color: #58a6ff; font-weight: bold; }
+.stat-label { font-size: 12px; color: #8b949e; margin-top: 5px; }
+.detail-panel {
+  position: fixed;
+  right: -400px;
+  top: 0;
+  width: 400px;
+  height: 100vh;
+  background: #161b22;
+  border-left: 1px solid #30363d;
+  padding: 20px;
+  transition: right 0.3s;
+  overflow-y: auto;
+  z-index: 1000;
+}
+.detail-panel.open { right: 0; }
+.detail-panel h2 { color: #58a6ff; margin-bottom: 15px; }
+.detail-panel .close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  cursor: pointer;
+  font-size: 24px;
+  color: #8b949e;
+}
+.detail-panel .close:hover { color: #e6edf3; }
+.detail-section { margin: 20px 0; }
+.detail-section h3 { color: #8b949e; font-size: 14px; margin-bottom: 10px; }
+.detail-section ul { list-style: none; }
+.detail-section li {
+  padding: 8px 0;
+  border-bottom: 1px solid #21262d;
+  font-size: 14px;
+}
+.detail-section li:before {
+  content: "•";
+  color: #58a6ff;
+  margin-right: 10px;
+}
+.node { cursor: pointer; }
+.node circle { transition: all 0.3s; }
+.node:hover circle { fill: #1f6feb; }
+.node.active circle { fill: #238636; filter: drop-shadow(0 0 10px #238636); }
+.node.processing circle { fill: #1f6feb; animation: pulse 1s infinite; }
+@keyframes pulse {
+  0%, 100% { filter: drop-shadow(0 0 5px #1f6feb); }
+  50% { filter: drop-shadow(0 0 20px #1f6feb); }
+}
+.flow-line {
+  stroke: #30363d;
+  stroke-width: 2;
+  fill: none;
+}
+.flow-line.active {
+  stroke: #238636;
+  stroke-dasharray: 10;
+  animation: flow 1s linear infinite;
+}
+@keyframes flow {
+  to { stroke-dashoffset: -20; }
+}
+.label {
+  fill: #e6edf3;
+  font-size: 12px;
+  text-anchor: middle;
+  font-weight: 500;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🤖 AI Agent 协作流程可视化器</h1>
+  <div class="controls">
+    <button id="playBtn" onclick="playFlow()">▶ 播放流程</button>
+    <button id="resetBtn" onclick="resetFlow()">↺ 重置</button>
+  </div>
+  <svg id="flowSvg" viewBox="0 0 1200 500">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#30363d"/>
+      </marker>
+      <marker id="arrow-active" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#238636"/>
+      </marker>
+    </defs>
+  </svg>
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-value" id="nodeCount">7</div>
+      <div class="stat-label">节点数</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="parallelBranch">3</div>
+      <div class="stat-label">并行分支</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="estTime">45s</div>
+      <div class="stat-label">预估耗时</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="tokenUsage">12K</div>
+      <div class="stat-label">Token 用量</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value" id="qualityScore">92%</div>
+      <div class="stat-label">质量评分</div>
+    </div>
+  </div>
+</div>
+<div class="detail-panel" id="detailPanel">
+  <span class="close" onclick="closePanel()">×</span>
+  <h2 id="panelTitle">节点详情</h2>
+  <div class="detail-section">
+    <h3>角色描述</h3>
+    <p id="panelDesc"></p>
+  </div>
+  <div class="detail-section">
+    <h3>输入</h3>
+    <ul id="panelInput"></ul>
+  </div>
+  <div class="detail-section">
+    <h3>输出</h3>
+    <ul id="panelOutput"></ul>
+  </div>
+  <div class="detail-section">
+    <h3>工具列表</h3>
+    <ul id="panelTools"></ul>
+  </div>
+</div>
+<script>
+const nodes = [
+  { id: 'coordinator', x: 150, y: 250, label: '团队协调者', role: 'orchestrator',
+    desc: '任务分发、进度监控、质量把关',
+    input: ['用户指令', '任务目标'],
+    output: ['子任务分配', '进度状态'],
+    tools: ['任务解析', 'Agent 调度', '状态跟踪'] },
+  { id: 'info-gather', x: 400, y: 100, label: '信息采集 Agent', role: 'parallel',
+    desc: '数据采集、文档解析、信息检索',
+    input: ['任务清单', '数据源配置'],
+    output: ['原始数据', '提取结果'],
+    tools: ['Web Search', 'PDF Parser', 'API Client'] },
+  { id: 'data-analyze', x: 400, y: 250, label: '数据分析 Agent', role: 'parallel',
+    desc: '统计分析、可视化生成、洞察挖掘',
+    input: ['原始数据', '分析要求'],
+    output: ['统计数据', '可视化图表', '分析结论'],
+    tools: ['Pandas', 'Matplotlib', 'Statistical Models'] },
+  { id: 'content-write', x: 400, y: 400, label: '内容撰写 Agent', role: 'parallel',
+    desc: '报告生成、格式排版、语言润色',
+    input: ['分析结论', '撰写模板'],
+    output: ['初版报告', '格式化文档'],
+    tools: ['Report Generator', 'Markdown Formatter', 'Language Model'] },
+  { id: 'quality-check', x: 700, y: 250, label: '质量审核 Agent', role: 'reviewer',
+    desc: '内容校验、质量评估、反馈生成',
+    input: ['初版报告', '质量标准'],
+    output: ['审核结果', '修改建议', '质量评分'],
+    tools: ['Quality Checker', 'Fact Verifier', 'Style Guide'] },
+  { id: 'feedback', x: 850, y: 400, label: '反馈路由', role: 'router',
+    desc: '根据审核结果路由到不同处理',
+    input: ['审核结果', '修改建议'],
+    output: ['通过/驳回信号', '退回任务'],
+    tools: ['Rule Engine', 'Condition Checker'] },
+  { id: 'delivery', x: 1000, y: 250, label: '最终交付', role: 'output',
+    desc: '报告打包、格式转换、交付输出',
+    input: ['终版报告', '元数据'],
+    output: ['PDF 报告', 'HTML 报告', '交付确认'],
+    tools: ['Document Converter', 'Packager', 'Notifier'] }
+];
+
+const edges = [
+  { from: 'coordinator', to: 'info-gather' },
+  { from: 'coordinator', to: 'data-analyze' },
+  { from: 'coordinator', to: 'content-write' },
+  { from: 'info-gather', to: 'quality-check' },
+  { from: 'data-analyze', to: 'quality-check' },
+  { from: 'content-write', to: 'quality-check' },
+  { from: 'quality-check', to: 'feedback' },
+  { from: 'feedback', to: 'content-write', feedback: true },
+  { from: 'feedback', to: 'delivery' }
+];
+
+function drawFlow() {
+  const svg = document.getElementById('flowSvg');
+  // Clear existing
+  svg.innerHTML = svg.querySelector('defs').outerHTML;
+  
+  // Draw edges
+  edges.forEach((edge, i) => {
+    const fromNode = nodes.find(n => n.id === edge.from);
+    const toNode = nodes.find(n => n.id === edge.to);
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    
+    let d;
+    if (edge.feedback) {
+      // Feedback loop
+      d = `M ${fromNode.x + 50} ${fromNode.y} 
+           C ${fromNode.x + 100} ${fromNode.y}, 
+             ${toNode.x - 100} ${toNode.y + 80}, 
+             ${toNode.x - 50} ${toNode.y}`;
+    } else if (fromNode.y === toNode.y) {
+      d = `M ${fromNode.x + 50} ${fromNode.y} L ${toNode.x - 50} ${toNode.y}`;
+    } else {
+      d = `M ${fromNode.x + 50} ${fromNode.y} 
+           C ${fromNode.x + 100} ${fromNode.y}, 
+             ${toNode.x - 100} ${toNode.y}, 
+             ${toNode.x - 50} ${toNode.y}`;
+    }
+    
+    path.setAttribute('d', d);
+    path.setAttribute('class', 'flow-line');
+    path.setAttribute('id', `edge-${i}`);
+    path.setAttribute('marker-end', 'url(#arrow)');
+    svg.appendChild(path);
+  });
+  
+  // Draw nodes
+  nodes.forEach((node, i) => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'node');
+    g.setAttribute('id', `node-${node.id}`);
+    g.onclick = () => showDetail(node);
+    
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', node.x);
+    circle.setAttribute('cy', node.y);
+    circle.setAttribute('r', 40);
+    circle.setAttribute('fill', '#21262d');
+    circle.setAttribute('stroke', '#30363d');
+    circle.setAttribute('stroke-width', '2');
+    
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', node.x);
+    text.setAttribute('y', node.y + 60);
+    text.setAttribute('class', 'label');
+    text.textContent = node.label;
+    
+    g.appendChild(circle);
+    g.appendChild(text);
+    svg.appendChild(g);
+  });
+}
+
+function showDetail(node) {
+  document.getElementById('panelTitle').textContent = node.label;
+  document.getElementById('panelDesc').textContent = node.desc;
+  document.getElementById('panelInput').innerHTML = node.input.map(i => `<li>${i}</li>`).join('');
+  document.getElementById('panelOutput').innerHTML = node.output.map(o => `<li>${o}</li>`).join('');
+  document.getElementById('panelTools').innerHTML = node.tools.map(t => `<li>${t}</li>`).join('');
+  document.getElementById('detailPanel').classList.add('open');
+}
+
+function closePanel() {
+  document.getElementById('detailPanel').classList.remove('open');
+}
+
+let animationInterval;
+function playFlow() {
+  resetFlow();
+  const sequence = ['coordinator', 'info-gather', 'data-analyze', 'content-write', 
+                    'quality-check', 'feedback', 'delivery'];
+  let index = 0;
+  
+  animationInterval = setInterval(() => {
+    if (index >= sequence.length) {
+      clearInterval(animationInterval);
+      return;
+    }
+    
+    const nodeId = sequence[index];
+    const node = document.getElementById(`node-${nodeId}`);
+    if (node) {
+      node.classList.add('active');
+      // Highlight outgoing edges
+      edges.forEach((edge, i) => {
+        if (edge.from === nodeId) {
+          const edgeEl = document.getElementById(`edge-${i}`);
+          if (edgeEl) edgeEl.classList.add('active');
+        }
+      });
+    }
+    index++;
+  }, 800);
+}
+
+function resetFlow() {
+  clearInterval(animationInterval);
+  document.querySelectorAll('.node').forEach(n => {
+    n.classList.remove('active', 'processing');
+  });
+  document.querySelectorAll('.flow-line').forEach(l => {
+    l.classList.remove('active');
+    l.setAttribute('marker-end', 'url(#arrow)');
+  });
+}
+
+// Initialize
+drawFlow();
+</script>
+</body>
+</html>
