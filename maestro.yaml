@@ -1,0 +1,41 @@
+# Maestro Configuration
+# AI Agent 协作流程配置
+
+repo: zuoyun/融合  # GitHub 仓库地址
+local_path: /Volumes/工作/融合
+worktree_base: /tmp/maestro-worktrees
+max_parallel_workers: 3
+
+# Agent 配置
+agents:
+  - id: claude-code
+    type: claude
+    label: "Claude Code"
+    model: claude-sonnet-4-20250514
+  
+  - id: codex
+    type: codex
+    label: "Codex CLI"
+    model: gpt-4o
+  
+  - id: opencode
+    type: opencode
+    label: "OpenCode"
+
+# Issue 过滤
+issue_label_filter: enhancement
+
+# Telegram 通知（可选）
+# telegram_bot_token: your_token
+# telegram_chat_id: your_chat_id
+
+# 日志级别
+log_level: info
+
+# 工作区清理
+auto_cleanup_on_merge: true
+merge_cleanup_idle_grace_ms: 300000  # 5 分钟宽限期
+
+# 观察性
+observability:
+  log_level: warn  # debug | info | warn | error

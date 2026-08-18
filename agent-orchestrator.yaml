@@ -1,0 +1,78 @@
+# Agent Orchestrator 配置
+# 支持 Claude Code、Codex、OpenCode、Trae 混合编排
+
+port: 3000
+
+defaults:
+  runtime: tmux
+  workspace: worktree
+  notifiers:
+    - desktop
+  
+  # 规划阶段使用强模型
+  orchestrator:
+    agent: claude-code
+  
+  # 执行阶段使用低成本模型
+  worker:
+    agent: codex
+
+# 项目配置
+projects:
+  融合项目:
+    repo: zuoyun/融合
+    path: /Volumes/工作/融合
+    defaultBranch: main
+    sessionPrefix: fusion
+
+# Agent 配置
+agentConfig:
+  claude-code:
+    model: "claude-sonnet-4-20250514"
+    cachePrice: 3.00
+  
+  codex:
+    model: "gpt-4o"
+    cachePrice: 2.50
+  
+  opencode:
+    model: "claude-sonnet-4-20250514"
+
+# 自动反应规则
+reactions:
+  # CI 失败时自动派给原 Agent 修复
+  ci-failed:
+    auto: true
+    action: send-to-agent
+    retries: 2
+    escalateAfter: 30m
+  
+  # 代码评审评论自动回复
+  changes-requested:
+    auto: true
+    action: send-to-agent
+    escalateAfter: 30m
+  
+  # PR 通过审核且 CI 绿色时通知
+  approved-and-green:
+    auto: false
+    action: notify
+  
+  # Agent 卡住时通知
+  agent-stuck:
+    threshold: 10m
+    action: notify
+    priority: urgent
+
+# 生命周期管理
+lifecycle:
+  autoCleanupOnMerge: true
+  mergeCleanupIdleGraceMs: 300000
+
+# 可观察性
+observability:
+  logLevel: warn
+
+# 防睡眠（保持 macOS 唤醒）
+power:
+  preventIdleSleep: true
